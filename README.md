@@ -1,8 +1,8 @@
 # ha-tuya-ai-detection
 
-Human presence detection service for the [ha-tuya-cameras](https://github.com/a000a999a/ha-tuya-cameras) integration.
+Human and animal detection service for the [ha-tuya-cameras](https://github.com/a000a999a/ha-tuya-cameras) integration.
 
-Runs a local YOLOv8 inference service (YOLOv8s by default) that receives motion event images from `tuya_cameras`, classifies them, and signals the integration to email only when a human is detected.
+Runs a local YOLOv8 inference service (YOLOv8s by default) that receives motion event images from `tuya_cameras` and reports whether they show a person or an animal. The integration then alerts only when a person is detected or, if you enable it for a camera, an animal.
 
 ---
 
@@ -15,12 +15,13 @@ Tuya MQTT motion event (with image)
 tuya_cameras (HA integration)
         │  POST image
         ▼
-ai-detection service  ──── YOLOv8s inference ────▶  {human: true/false, confidence, annotated_image}
+ai-detection service  ──── YOLOv8s inference ────▶  {human, confidence, animals, image}
         │
         ▼
 tuya_cameras:
-  human detected  → send email with annotated image (bounding boxes drawn)
-  no human        → discard silently
+  human detected  → send email with the image
+  animal detected → send email if animal detection is enabled for that camera
+  neither         → discard silently
   service error   → send email with original image (fail-open)
   no image        → discard silently
 ```
@@ -31,7 +32,7 @@ tuya_cameras:
 
 - Docker + Docker Compose
 - **~10 GB disk** for the image. On x86-64, `pip install ultralytics` pulls the standard PyTorch
-  build including its NVIDIA/CUDA libraries (~5.5 GB of the total), even when no GPU is present.
+  build including its NVIDIA/CUDA libraries, even when no GPU is present.
 - ~0.5 GB RAM at runtime
 - CPU-only — no GPU required (see [Hardware recommendations](#hardware-recommendations))
 
@@ -75,7 +76,7 @@ For the whole suite (Home Assistant, cameras, watering, network) see
 [Hardware recommendations in Tuya Home Core](https://github.com/a000a999a/ha-tuya-home-core#hardware-recommendations).
 
 `ha-tuya-cameras` (the main integration) never requires Docker — this AI service is the only
-piece of the solution that does, and only if you want human-detection filtering. Everything else
+piece of the solution that does, and only if you want human or animal detection. Everything else
 (motion alerts, SD monitoring, email delivery) works fully without it.
 
 ---
@@ -147,15 +148,17 @@ Returns `{"status": "ok", "model": "yolov8s"}` when the service is ready (the mo
 {
   "human": true,
   "confidence": 0.874,
-  "annotated_image_b64": "<base64-encoded JPEG with bounding boxes>"
+  "animals": ["cat"],
+  "annotated_image_b64": "<base64-encoded JPEG>"
 }
 ```
 
 | Field | Type | Description |
 |---|---|---|
-| `human` | bool | `true` if a person was detected above the 0.60 confidence threshold |
-| `confidence` | float | Highest person detection confidence (0–1) |
-| `annotated_image_b64` | string | Base64 JPEG with YOLO bounding boxes drawn |
+| `human` | bool | `true` if a person was detected at or above the 0.60 confidence threshold |
+| `confidence` | float | Highest person confidence at or above the threshold (0–1); `0.0` if no person was detected |
+| `animals` | list of strings | Animals detected at or above the threshold, each listed once; empty if none |
+| `annotated_image_b64` | string | The submitted image re-encoded as a base64 JPEG. Despite the field name, no bounding boxes are drawn |
 
 ---
 
@@ -163,7 +166,8 @@ Returns `{"status": "ok", "model": "yolov8s"}` when the service is ready (the mo
 
 - **Model:** YOLOv8s (small) by default; YOLOv8n (nano) via `AI_MODEL=yolov8n.pt`
 - **Confidence threshold:** 0.60 (hardcoded)
-- **Detection class:** COCO class 0 (person)
+- **Person:** COCO class 0
+- **Animals:** COCO classes 14–23 (bird, cat, dog, horse, sheep, cow, elephant, bear, zebra, giraffe)
 
 ### Why YOLOv8s
 
@@ -189,3 +193,14 @@ noticeably slower on CPU.
 To run on an NVIDIA GPU, give the container GPU access (NVIDIA Container Toolkit plus a
 `deploy.resources.reservations.devices` entry in `docker-compose.yml`) and pass `device="cuda"`
 in the `model(...)` call in `service/main.py`.
+
+---
+
+## License
+
+This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See
+[LICENSE](LICENSE).
+
+It uses [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) and its pretrained
+YOLOv8 models, which Ultralytics offers under AGPL-3.0 or a commercial
+[Enterprise License](https://www.ultralytics.com/license).

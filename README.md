@@ -31,8 +31,7 @@ tuya_cameras:
 ## Requirements
 
 - Docker + Docker Compose
-- **~10 GB disk** for the image. On x86-64, `pip install ultralytics` pulls the standard PyTorch
-  build including its NVIDIA/CUDA libraries, even when no GPU is present.
+- **~2.6 GB disk** for the image, which uses the CPU-only PyTorch build
 - ~0.5 GB RAM at runtime
 - CPU-only — no GPU required (see [Hardware recommendations](#hardware-recommendations))
 
@@ -65,7 +64,7 @@ anything else. Measured and estimated speed per image:
 | Raspberry Pi 5 | ~0.5–1 s (estimate, untested) | faster, untested | Use YOLOv8n, or run the service on another machine |
 
 - **RAM:** 8 GB total is comfortable for Home Assistant plus this service.
-- **Disk:** an SSD with 128 GB+, of which ~10 GB is this image.
+- **Disk:** an SSD with 128 GB+, of which ~2.6 GB is this image.
 - **GPU:** not needed. An NVIDIA GPU can be used (see [Extending](#extending)) but brings little
   for a few images per motion event.
 - **Timeout:** the integration waits up to 5 s per image. On slow hardware, several cameras
@@ -91,8 +90,16 @@ cd ha-tuya-ai-detection
 docker compose up -d
 ```
 
-The first build downloads PyTorch and both YOLOv8 models (YOLOv8s ~22 MB, YOLOv8n ~6 MB) and
-takes a while. Subsequent starts are fast.
+This downloads the ready-made image for x86-64 from `ghcr.io/a000a999a/ha-tuya-ai-detection`,
+with both YOLOv8 models included. To stay on a fixed version, set `AI_VERSION` (e.g.
+`AI_VERSION=1.0.0`) in a `.env` file.
+
+On other hardware such as a Raspberry Pi, or to use your own changes, build the image yourself
+(untested on ARM):
+
+```bash
+docker compose up -d --build
+```
 
 To use the faster, less accurate YOLOv8n on slow hardware:
 
@@ -190,7 +197,8 @@ To try another model (e.g. `yolov8m.pt`), set `AI_MODEL=yolov8m.pt`; models not 
 image are downloaded on first start, which needs internet access. Larger models are
 noticeably slower on CPU.
 
-To run on an NVIDIA GPU, give the container GPU access (NVIDIA Container Toolkit plus a
+To run on an NVIDIA GPU, build the image yourself without the CPU-only PyTorch step in
+`service/Dockerfile`, give the container GPU access (NVIDIA Container Toolkit plus a
 `deploy.resources.reservations.devices` entry in `docker-compose.yml`) and pass `device="cuda"`
 in the `model(...)` call in `service/main.py`.
 

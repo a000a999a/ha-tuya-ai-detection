@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Logged-in pulls of the python base image avoid Docker Hub's shared rate limit.
+      # Needs the repo secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # A manual run only gets a manual-<sha> tag, so it can't overwrite a release.
+      - name: Derive image tags
+        id: tags
+        run: |
+          image=ghcr.io/a000a999a/ha-tuya-ai-detection
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "tags=${image}:${GITHUB_REF_NAME#v},${image}:latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=${image}:manual-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./service
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/a000a999a/ha-tuya-ai-detection
+            org.opencontainers.image.licenses=AGPL-3.0-only

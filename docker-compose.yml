@@ -1,5 +1,8 @@
 services:
   ai-detection:
+    # Ready-made image for x86-64. To build it yourself (e.g. on a Raspberry Pi):
+    # docker compose up -d --build
+    image: ghcr.io/a000a999a/ha-tuya-ai-detection:${AI_VERSION:-latest}
     build: ./service
     restart: unless-stopped
     ports:
